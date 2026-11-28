@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chess Coach</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Chess Coach</h1>
+      <div id="rating" class="rating">Rating 500</div>
+    </header>
+
+    <main>
+      <section class="board-panel">
+        <div class="board-row">
+          <div id="eval-bar" class="eval-bar" aria-label="Evaluation bar">
+            <div id="eval-fill" class="fill"></div>
+            <span id="eval-label" class="eval-label"></span>
+          </div>
+          <g-chess-board id="board" class="board" coordinates="inside"></g-chess-board>
+        </div>
+
+        <div class="controls">
+          <label>Play as
+            <select id="color">
+              <option value="white">White</option>
+              <option value="black">Black</option>
+            </select>
+          </label>
+          <label>Opponent
+            <input id="level" type="range" min="0" max="20" step="1" value="0" />
+            <span id="level-label"></span>
+          </label>
+          <button id="new-game">New game</button>
+          <button id="hint" disabled>Hint</button>
+          <button id="resign" disabled>Resign</button>
+        </div>
+
+        <p id="status" class="status" aria-live="polite">Loading…</p>
+        <p id="coach-line" class="coach-line"></p>
+      </section>
+
+      <aside>
+        <section class="card">
+          <h2>Coach</h2>
+          <div id="nudge" class="nudge hidden"></div>
+          <div id="hint-text" class="hint hidden"></div>
+          <div id="review" class="review" aria-live="polite">Play or import a game to get a review.</div>
+        </section>
+
+        <section class="card">
+          <h2>Import PGN</h2>
+          <textarea id="pgn" placeholder="Paste a PGN here…"></textarea>
+          <div class="row">
+            <input id="pgn-file" type="file" accept=".pgn,.txt" />
+            <select id="import-result">
+              <option value="">Result from PGN</option>
+              <option value="win">I won</option>
+              <option value="draw">Draw</option>
+              <option value="loss">I lost</option>
+            </select>
+            <button id="import">Review PGN</button>
+          </div>
+          <p id="import-status" class="muted"></p>
+        </section>
+
+        <section class="card">
+          <h2>Profile</h2>
+          <div id="profile"></div>
+          <div class="row">
+            <label>Set rating
+              <input id="manual-rating" type="number" min="100" max="3000" />
+            </label>
+            <button id="save-rating">Save</button>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
