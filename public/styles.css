@@ -78,26 +78,47 @@ main {
 /* bar fills from the bottom for White; label sits on whichever half it's over */
 .eval-bar { color: #e9edf4; }
 
-.mark.user { background: rgb(255 255 255 / 0.18); box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.5); }
+.mark.user { background: rgb(214 40 40 / 0.4); box-shadow: inset 0 0 0 3px rgb(190 30 30 / 0.7); }
 .mark.badge {
   display: grid; place-items: center;
-  width: 38%; height: 38%; inset: auto; top: 2px; right: 2px; left: auto; bottom: auto;
-  border-radius: 50%; font-size: 10px; font-weight: 700; line-height: 1;
-  color: #fff; z-index: 3;
+  width: 38%; height: 38%; inset: auto; top: 0; right: 0;
+  transform: translate(20%, -10%);
+  border-radius: 50%; font-size: clamp(8px, 1.9vw, 12px); font-weight: 800; line-height: 1;
+  color: #fff; z-index: 30;
+  background: var(--mark);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
 }
-.mark.badge.brilliant { background: #b578f0; }
-.mark.badge.great { background: #6a7fc4; }
-.mark.badge.best { background: #5ea86b; }
-.mark.badge.inaccuracy { background: #f0a94e; }
-.mark.badge.mistake { background: #e08a4e; }
-.mark.badge.blunder { background: #e0564f; }
+/* the moved piece is tinted with the verdict colour */
+.mark.tint { background: var(--mark); opacity: 0.4; z-index: 12; }
+.mark.brilliant { --mark: #b578f0; }
+.mark.great { --mark: #6a7fc4; }
+.mark.best { --mark: #5ea86b; }
+.mark.inaccuracy { --mark: #f0a94e; }
+.mark.mistake { --mark: #e08a4e; }
+.mark.blunder { --mark: #e0564f; }
+
+.board-wrap { position: relative; width: min(100%, 640px); flex: 0 1 auto; min-width: 0; }
+
+.planning {
+  --arrow-primary: hsl(40deg 100% 50% / 85%);
+  --arrow-secondary: hsl(7deg 93% 61% / 85%);
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+.planning polyline { fill: none; stroke-width: 0.16; stroke-linecap: round; stroke-linejoin: round; }
+.planning polyline.primary { stroke: var(--arrow-primary); }
+.planning polyline.secondary { stroke: var(--arrow-secondary); }
+.head-primary { fill: var(--arrow-primary); }
+.head-secondary { fill: var(--arrow-secondary); }
 
 .board {
   display: block;
-  width: min(100%, 640px);
+  width: 100%;
   aspect-ratio: 1;
   border-radius: 10px;
-  overflow: hidden;
+  overflow: visible;
   box-shadow: 0 20px 50px rgb(0 0 0 / 0.35);
   touch-action: manipulation;
   --square-color-dark: var(--dark);
@@ -105,7 +126,6 @@ main {
   --square-color-dark-hover: color-mix(in srgb, var(--dark), #000 12%);
   --square-color-light-hover: color-mix(in srgb, var(--light), #000 8%);
   --inner-border-width: 0;
-  --arrow-color-primary: rgb(109 219 143 / 0.85);
 }
 
 .mark { position: absolute; inset: 0; pointer-events: none; }

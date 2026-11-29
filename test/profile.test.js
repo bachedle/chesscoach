@@ -1,6 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const {
+  readProfile,
+  writeProfile,
   defaultProfile,
   parseProfile,
   renderProfile,
@@ -48,4 +53,30 @@ test('recording a result updates rating and record', () => {
   assert.equal(profile.games, 1);
   assert.equal(profile.wins, 1);
   assert.equal(profile.rating, 516);
+});
+
+function tempProfile(text) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chesscoach-'));
+  const file = path.join(dir, 'profile.md');
+  if (text !== undefined) fs.writeFileSync(file, text);
+  return { dir, file };
+}
+
+test('a missing profile file starts a fresh one', () => {
+  const { file } = tempProfile();
+  assert.equal(readProfile(file).rating, 500);
+});
+
+test('an unreadable rating line is an error, not a silent reset to 500', () => {
+  const { file } = tempProfile('# Player Profile\n\n- Current Rating: 900\n');
+  assert.throws(() => readProfile(file), /Current rating/);
+});
+
+test('writing the profile is atomic and round-trips', () => {
+  const { dir, file } = tempProfile();
+  const profile = defaultProfile();
+  profile.rating = 777;
+  writeProfile(file, profile);
+  assert.equal(readProfile(file).rating, 777);
+  assert.deepEqual(fs.readdirSync(dir), ['profile.md']);
 });

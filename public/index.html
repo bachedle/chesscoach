@@ -19,7 +19,22 @@
             <div id="eval-fill" class="fill"></div>
             <span id="eval-label" class="eval-label"></span>
           </div>
-          <g-chess-board id="board" class="board" coordinates="inside"></g-chess-board>
+          <div class="board-wrap">
+            <g-chess-board id="board" class="board" coordinates="inside"></g-chess-board>
+            <!-- own arrow layer: gchessboard only draws straight lines -->
+            <svg id="planning" class="planning" viewBox="0 0 8 8" aria-hidden="true">
+              <defs>
+                <marker id="arrow-head-primary" markerWidth="2.4" markerHeight="2" refX="0" refY="1"
+                  orient="auto" markerUnits="strokeWidth">
+                  <polygon points="0,0 2.4,1 0,2" class="head-primary"></polygon>
+                </marker>
+                <marker id="arrow-head-secondary" markerWidth="2.4" markerHeight="2" refX="0" refY="1"
+                  orient="auto" markerUnits="strokeWidth">
+                  <polygon points="0,0 2.4,1 0,2" class="head-secondary"></polygon>
+                </marker>
+              </defs>
+            </svg>
+          </div>
         </div>
 
         <div class="controls">

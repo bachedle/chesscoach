@@ -30,6 +30,7 @@ const ratingEl = document.getElementById('rating');
 const profileEl = document.getElementById('profile');
 const reviewEl = document.getElementById('review');
 const nudgeEl = document.getElementById('nudge');
+const planningEl = document.getElementById('planning');
 const evalFillEl = document.getElementById('eval-fill');
 const evalLabelEl = document.getElementById('eval-label');
 const hintTextEl = document.getElementById('hint-text');
@@ -105,18 +106,13 @@ function show(element) {
   element.classList.remove('hidden');
 }
 
-function floorForRating(rating) {
-  const index = LEVEL_ELO.findIndex((value) => value >= rating - 200);
-  return index === -1 ? 20 : index;
-}
-
 function updateLevelLabel() {
   levelValue = Number(levelInput.value);
   levelLabel.textContent = `Level ${levelValue} · ~${LEVEL_ELO[levelValue]} Elo`;
 }
 
 function setLevelBounds() {
-  const floor = floorForRating(profile.rating);
+  const floor = Number(profile.floorLevel ?? 0);
   levelInput.min = String(floor);
   if (Number(levelInput.value) < floor) levelInput.value = String(floor);
   updateLevelLabel();
@@ -155,11 +151,35 @@ function render() {
   markSquares();
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const FILES = 'abcdefgh';
+
+function squareCenter(square, flipped) {
+  const file = FILES.indexOf(square[0]);
+  const rank = Number(square[1]) - 1;
+  return [(flipped ? 7 - file : file) + 0.5, (flipped ? rank : 7 - rank) + 0.5];
+}
+
+// chess.com-style L arrow: elbow on the longer axis, head pulled back onto the square
 function syncArrows() {
-  const arrows = [];
-  if (hintMove) arrows.push({ from: hintMove.from, to: hintMove.to, brush: 'primary' });
-  arrows.push(...userArrows);
-  boardEl.arrows = arrows;
+  planningEl.querySelectorAll('polyline').forEach((el) => el.remove());
+  const arrows = hintMove ? [{ ...hintMove, brush: 'primary' }] : [];
+  for (const arrow of userArrows) arrows.push({ ...arrow, brush: 'secondary' });
+  const flipped = boardEl.orientation === 'black';
+  for (const { from, to, brush } of arrows) {
+    const [x1, y1] = squareCenter(from, flipped);
+    const [x2, y2] = squareCenter(to, flipped);
+    const elbow = Math.abs(x2 - x1) > Math.abs(y2 - y1) ? [x2, y1] : [x1, y2];
+    const dx = x2 - elbow[0];
+    const dy = y2 - elbow[1];
+    const length = Math.hypot(dx, dy);
+    const tip = length > 0 ? [x2 - (dx / length) * 0.38, y2 - (dy / length) * 0.38] : [x2, y2];
+    const line = document.createElementNS(SVG_NS, 'polyline');
+    line.setAttribute('points', `${x1},${y1} ${elbow[0]},${elbow[1]} ${tip[0]},${tip[1]}`);
+    line.setAttribute('class', brush);
+    line.setAttribute('marker-end', `url(#arrow-head-${brush})`);
+    planningEl.append(line);
+  }
 }
 
 function markSquares() {
@@ -171,6 +191,7 @@ function markSquares() {
   for (const square of userMarks) marks.push([square, 'user']);
   for (const [square, kind] of marks) addMark(square, kind);
   if (verdictMark) {
+    addMark(verdictMark.square, `tint ${verdictMark.kind}`);
     addMark(verdictMark.square, `badge ${verdictMark.kind}`, verdictMark.symbol);
   }
 }
@@ -204,8 +225,10 @@ boardEl.addEventListener('pointerdown', (event) => {
   if (event.button !== 2) return;
   event.preventDefault();
   const square = squareFromEvent(event);
-  if (square) drawing = { from: square, to: square };
+  drawing = square ? { from: square, to: square } : null;
 });
+
+window.addEventListener('pointerup', () => { drawing = null; });
 
 boardEl.addEventListener('pointerup', (event) => {
   if (event.button !== 2 || !drawing) return;
@@ -305,6 +328,8 @@ async function engineReply(token) {
       phase = 'human';
       if (attemptHumanMove(queued.from, queued.to)) return;
       setStatus('Premove was illegal.');
+      updateControls();
+      return;
     }
     phase = 'human';
     setStatus('Your move.');
@@ -327,6 +352,8 @@ function attemptHumanMove(from, to) {
   }
   lastMove = move;
   hintMove = null;
+  userArrows = [];
+  userMarks = [];
   hide(hintTextEl);
   hide(nudgeEl);
   render();
@@ -342,7 +369,7 @@ function attemptHumanMove(from, to) {
     if (token !== engineToken || phase === 'over') return;
     noteVerdict(result, move.to);
     setEval(humanToWhite(result.afterEval, humanColor));
-    if (result.loss >= 150) showNudge(result, before);
+    if (result.verdict === 'mistake' || result.verdict === 'blunder') showNudge(result, before);
   }).catch(() => {});
   if (game.isGameOver()) {
     finishGame();
@@ -356,7 +383,9 @@ function attemptHumanMove(from, to) {
 
 function noteVerdict(result, square) {
   const kind = result.verdict || 'good';
-  verdictMark = { square, kind, symbol: SYMBOLS[kind] || '' };
+  // a badge with no symbol (good / fine) reads as a meaningless coloured dot
+  const symbol = SYMBOLS[kind] || '';
+  verdictMark = symbol ? { square, kind, symbol } : null;
   markSquares();
   if (NOTED.has(kind)) {
     coachLineEl.textContent = `${LABELS[kind]} ${SYMBOLS[kind] || ''}`.trim();
@@ -562,9 +591,11 @@ saveRatingBtn.addEventListener('click', async () => {
 
 async function init() {
   try {
-    profile = await fetch('/api/profile').then((response) => response.json());
-  } catch {
-    setStatus('Could not load the profile. Is the server running?');
+    const response = await fetch('/api/profile');
+    if (!response.ok) throw new Error((await response.json()).error || response.statusText);
+    profile = await response.json();
+  } catch (error) {
+    setStatus(`Could not load the profile: ${error.message}`);
   }
   renderProfile();
   setLevelBounds();

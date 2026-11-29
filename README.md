@@ -59,7 +59,7 @@ during it.
 - `profile.md` — rating, record, recurring mistakes, recent coach notes.
 - `games/YYYY-MM-DD-HHMMSS.md` — one file per game: PGN, review, mistakes.
 
-Both are plain text and safe to edit by hand. They are ignored by git.
+Both are plain text and safe to edit by hand. Keep the `- Current rating: <number>` line intact — the app refuses to start from a profile it cannot read instead of silently resetting your rating. They are ignored by git.
 
 ## Tests
 

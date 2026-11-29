@@ -15,6 +15,10 @@ const PORT = Number(process.env.PORT || 3000);
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
+app.use((req, res, next) => {
+  req.body ??= {};
+  next();
+});
 app.use(express.static(path.join(ROOT, 'public')));
 app.get('/vendor/chess.js', (req, res) => {
   res.sendFile(path.join(ROOT, 'node_modules/chess.js/dist/esm/chess.js'));
@@ -24,6 +28,7 @@ app.get('/vendor/gchessboard.js', (req, res) => {
 });
 
 function validFen(fen) {
+  if (typeof fen !== 'string' || !fen) return false; // new Chess(undefined) is the start position
   try {
     new Chess(fen);
     return true;
@@ -175,6 +180,7 @@ app.post('/api/games', async (req, res, next) => {
     addNote(profile, `${new Date().toISOString().slice(0, 10)}: ${firstSentence}`);
 
     const file = saveGameNote({ gamesDir: GAMES_DIR, meta, pgn, review, analysis });
+    profile.floorLevel = floorLevel(ratingAfter);
     writeProfile(PROFILE_FILE, profile);
     return res.json({
       path: path.relative(ROOT, file),
@@ -191,7 +197,7 @@ app.post('/api/games', async (req, res, next) => {
 
 app.use((error, req, res, next) => {
   console.error(error);
-  res.status(500).json({ error: error.message || 'internal error' });
+  res.status(error.status || 500).json({ error: error.message || 'internal error' });
 });
 
 if (require.main === module) {
