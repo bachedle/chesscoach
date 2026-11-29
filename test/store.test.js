@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { saveGameNote, renderGameNote, readRecentGames } = require('../lib/store');
+const { saveGameNote, renderGameNote, readRecentGames, listSavedGames } = require('../lib/store');
 
 const pgn = '[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0';
 
@@ -64,4 +64,17 @@ test('recent games are returned newest first', () => {
   fs.writeFileSync(path.join(dir, '2026-11-28-100000.md'), 'new game');
   assert.deepEqual(readRecentGames(dir, 5), ['new game', 'old game']);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('listSavedGames returns saved notes with PGN and player names, newest first', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chesscoach-'));
+  const pgn = '[White "Alice"]\n[Black "Bob"]\n[ECO "A04"]\n\n1. e4 e5 1-0';
+  saveGameNote({ gamesDir: dir, meta: { result: 'win', color: 'white', level: 0, levelElo: 400, hints: 0, ratingBefore: 500, ratingAfter: 500 }, pgn, review: 'ok', analysis: { moveCount: 1, mistakes: [] } });
+  const games = listSavedGames(dir);
+  assert.equal(games.length, 1);
+  assert.equal(games[0].white, 'Alice');
+  assert.equal(games[0].black, 'Bob');
+  assert.equal(games[0].eco, 'A04');
+  assert.ok(games[0].pgn.includes('1. e4 e5'));
+  assert.equal(games[0].result, 'win');
 });

@@ -5,7 +5,7 @@ const { search, uciToSan } = require('./lib/engine');
 const { evaluateMove, analyzeGame } = require('./lib/analysis');
 const { generateReview } = require('./lib/coach');
 const { readProfile, writeProfile, recordResult, addNote } = require('./lib/profile');
-const { saveGameNote, readRecentGames } = require('./lib/store');
+const { saveGameNote, readRecentGames, listSavedGames } = require('./lib/store');
 const { eloForLevel, floorLevel, clamp } = require('./lib/rating');
 
 const ROOT = __dirname;
@@ -126,6 +126,29 @@ app.post('/api/check-move', async (req, res, next) => {
     }
     const result = await evaluateMove(fenBefore, move, humanColor, 8);
     return res.json(result);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// list saved games for replay; no engine work
+app.get('/api/games', (req, res) => {
+  res.json(listSavedGames(GAMES_DIR));
+});
+
+// analyse a PGN for replay without saving anything
+app.post('/api/analyze', async (req, res, next) => {
+  const { pgn, color = 'white' } = req.body;
+  if (!pgn || typeof pgn !== 'string') return res.status(400).json({ error: 'pgn is required' });
+  const probe = new Chess();
+  try {
+    probe.loadPgn(pgn);
+  } catch {
+    return res.status(400).json({ error: 'invalid pgn' });
+  }
+  try {
+    const humanColor = color === 'black' ? 'black' : 'white';
+    return res.json(await analyzeGame(pgn, humanColor, 8));
   } catch (error) {
     return next(error);
   }

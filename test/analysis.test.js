@@ -14,6 +14,15 @@ test("analysis catches a beginner blunder", { timeout: 30000 }, async () => {
   assert.ok(analysis.mistakes.length >= 1);
   assert.equal(analysis.mistakes[0].san, 'g4');
   assert.ok(analysis.mistakes[0].loss > 500);
+  // replay + counters need every ply, both sides
+  assert.equal(analysis.moves.length, 4);
+  assert.equal(analysis.moves[0].san, 'f3');
+  assert.equal(analysis.moves[1].color, 'black');
+  assert.ok(analysis.moves.every((m) => typeof m.verdict === 'string' && typeof m.bestUci === 'string'));
+  assert.ok(analysis.moves[3].verdict === 'best' || analysis.moves[3].loss === 0); // Qh4# forced mate
+  assert.equal(analysis.counts.white.inaccuracy + analysis.counts.white.blunder, analysis.mistakes.length); // f3+g4 only human mistakes
+  assert.ok(analysis.opening && typeof analysis.opening.name === 'string');
+  assert.equal(analysis.players.white, null); // chess.com would set [White]; none here
 });
 
 test('classify maps Stockfish loss to chess.com-style verdicts', () => {

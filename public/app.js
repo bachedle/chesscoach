@@ -1,5 +1,6 @@
 import { Chess } from '/vendor/chess.js';
 import '/vendor/gchessboard.js';
+import { ICONS } from '/icons.js';
 const LEVEL_ELO = [
   400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400,
   1500, 1600, 1700, 1800, 1900, 2000, 2100, 2200, 2300, 2400,
@@ -62,6 +63,16 @@ let userMarks = [];
 let drawing = null;
 let engineToken = 0;
 let saved = false;
+// review / replay + what-if
+let reviewGame = null;     // separate chess.js; never mutates the live `game`
+let recorded = [];         // verbose recorded plies
+let reviewInfo = null;     // { moves, counts, players, opening, pgn }
+let reviewNames = { white: 'White', black: 'Black' };
+let reviewIndex = 0;       // plies applied to reviewGame from the recorded line
+let whatIf = false;
+let reviewBest = null;     // { from, to }
+let reviewToken = 0;
+const VERDICTS = ['brilliant', 'great', 'best', 'good', 'inaccuracy', 'mistake', 'blunder'];
 let profile = {
   rating: 500,
   games: 0,
@@ -129,8 +140,12 @@ function renderProfile() {
     <p class="muted">Mistakes: ${esc(profile.mistakes)}</p>${notes}`;
 }
 
+function viewGame() {
+  return reviewGame || game;
+}
+
 function findKing(color) {
-  const board = game.board();
+  const board = viewGame().board();
   for (let rank = 0; rank < 8; rank += 1) {
     for (let file = 0; file < 8; file += 1) {
       const piece = board[rank][file];
@@ -143,10 +158,11 @@ function findKing(color) {
 }
 
 function render() {
-  boardEl.fen = game.fen();
+  const active = viewGame();
+  boardEl.fen = active.fen();
   boardEl.orientation = humanColor;
-  boardEl.turn = phase === 'over' ? undefined : humanColor;
-  boardEl.interactive = phase !== 'over';
+  boardEl.turn = phase === 'over' || phase === 'review' ? undefined : humanColor;
+  boardEl.interactive = phase !== 'over'; // human + premove + review
   syncArrows();
   markSquares();
 }
@@ -165,6 +181,7 @@ function syncArrows() {
   planningEl.querySelectorAll('polyline').forEach((el) => el.remove());
   const arrows = hintMove ? [{ ...hintMove, brush: 'primary' }] : [];
   for (const arrow of userArrows) arrows.push({ ...arrow, brush: 'secondary' });
+  if (reviewBest) arrows.push({ ...reviewBest, brush: 'primary' });
   const flipped = boardEl.orientation === 'black';
   for (const { from, to, brush } of arrows) {
     const [x1, y1] = squareCenter(from, flipped);
@@ -193,7 +210,7 @@ function markSquares() {
   const marks = [];
   if (lastMove) marks.push([lastMove.from, 'last'], [lastMove.to, 'last']);
   if (premove) marks.push([premove.from, 'premove'], [premove.to, 'premove']);
-  if (game.inCheck()) marks.push([findKing(game.turn()), 'check']);
+  if (viewGame().inCheck()) marks.push([findKing(viewGame().turn()), 'check']);
   for (const square of userMarks) marks.push([square, 'user']);
   for (const [square, kind] of marks) addMark(square, kind);
   if (verdictMark) {
@@ -262,7 +279,7 @@ boardEl.addEventListener('pointermove', (event) => {
 
 function updateControls() {
   hintBtn.disabled = phase !== 'human' || game.isGameOver();
-  resignBtn.disabled = phase === 'over' || phase === 'idle' || game.history().length === 0;
+  resignBtn.disabled = phase === 'over' || phase === 'idle' || phase === 'review' || game.history().length === 0;
 }
 
 function gameResult() {
@@ -276,6 +293,7 @@ function gameResult() {
 function newGame() {
   if (game.history().length > 0 && !saved
     && !window.confirm('Discard this game without a review?')) return;
+  stopReview();
   engineToken += 1;
   game = new Chess();
   humanColor = colorSelect.value === 'black' ? 'black' : 'white';
@@ -477,7 +495,11 @@ async function finishGame(forcedResult) {
     renderProfile();
     setLevelBounds();
     reviewEl.textContent = `${response.review}\n\nSaved to ${response.path}`;
+    startReview({ pgn, analysis: response.analysis, names: {} });
+    renderSaved();
+    startReview({ pgn: game.pgn(), analysis: response.analysis, names: appNames() });
     if (result === 'win') coachLineEl.textContent = pick(WIN_LINES);
+    renderSaved();
   } catch (error) {
     if (token !== engineToken) return;
     saved = false;
@@ -520,6 +542,10 @@ async function requestHint() {
 
 boardEl.addEventListener('movestart', (event) => {
   const { from, piece, setTargets } = event.detail;
+  if (phase === 'review') { // what-if: either side may move
+    setTargets(viewGame().moves({ square: from, verbose: true }).map((move) => move.to));
+    return;
+  }
   if (phase === 'over' || piece.color !== humanColor) {
     setTargets([]);
     return;
@@ -534,7 +560,9 @@ boardEl.addEventListener('moveend', (event) => {
   // reset the board's own move state first; we always drive the position ourselves
   queueMicrotask(() => {
     boardEl.cancelMove();
-    if (phase === 'human') {
+    if (phase === 'review') {
+      reviewMove(from, to);
+    } else if (phase === 'human') {
       attemptHumanMove(from, to);
     } else if (phase === 'engine') {
       premove = { from, to, promotion: 'q' };
@@ -570,6 +598,8 @@ importBtn.addEventListener('click', async () => {
     renderProfile();
     setLevelBounds();
     reviewEl.textContent = `${response.review}\n\nSaved to ${response.path}`;
+    startReview({ pgn, analysis: response.analysis, names: {} });
+    renderSaved();
     importStatus.textContent = 'Saved.';
   } catch (error) {
     importStatus.textContent = `Failed: ${error.message}`;
@@ -595,6 +625,189 @@ saveRatingBtn.addEventListener('click', async () => {
   }
 });
 
+
+// ---------------- review / replay + what-if ----------------
+function cleanName(value) {
+  return typeof value === 'string' && value.trim() && value.trim() !== '?' ? value.trim() : null;
+}
+
+function bestArrow(bestUci, playedUci) {
+  if (!bestUci || bestUci === '(none)') return null;
+  const from = bestUci.slice(0, 2);
+  const to = bestUci.slice(2, 4);
+  if (from === to) return null;
+  if (playedUci && bestUci === playedUci) return null; // played == best: no arrow
+  return { from, to };
+}
+
+function stopReview() {
+  reviewGame = null;
+  recorded = [];
+  reviewInfo = null;
+  reviewBest = null;
+  whatIf = false;
+  reviewToken += 1;
+  renderReview();
+}
+
+function startReview({ pgn, analysis, names }) {
+  reviewInfo = { ...analysis, pgn };
+  recorded = analysis.moves;
+  reviewNames = {
+    white: cleanName(names && names.white) || cleanName(analysis.players && analysis.players.white) || 'White',
+    black: cleanName(names && names.black) || cleanName(analysis.players && analysis.players.black) || 'Black',
+  };
+  reviewBest = null;
+  verdictMark = null;
+  lastMove = null;
+  premove = null;
+  hintMove = null;
+  userArrows = [];
+  userMarks = [];
+  whatIf = false;
+  reviewToken += 1;
+  phase = 'review';
+  setReviewIndex(0);
+}
+
+function setReviewIndex(index) {
+  const clamped = Math.max(0, Math.min(recorded.length, index));
+  reviewIndex = clamped;
+  whatIf = false;
+  reviewToken += 1; // drop in-flight what-if
+  reviewGame = new Chess();
+  for (let k = 0; k < clamped; k += 1) reviewGame.move(recorded[k].san);
+  lastMove = null;
+  verdictMark = null;
+  reviewBest = null;
+  const last = recorded[clamped - 1];
+  if (last) {
+    lastMove = { from: last.from, to: last.to };
+    const symbol = SYMBOLS[last.verdict] || '';
+    verdictMark = symbol ? { square: last.to, kind: last.verdict, symbol } : null;
+    reviewBest = bestArrow(last.bestUci, last.uci);
+    setEval(humanToWhite(last.afterEval, last.color));
+  } else {
+    setEval(0);
+  }
+  render();
+  renderReview();
+}
+
+function reviewMove(from, to) {
+  const active = viewGame();
+  if (!active) return;
+  const fenBefore = active.fen();
+  const mover = active.turn() === 'w' ? 'white' : 'black';
+  const move = active.move({ from, to, promotion: 'q' });
+  if (!move) { render(); return; }
+  whatIf = true;
+  verdictMark = null;
+  reviewBest = null;
+  lastMove = { from, to };
+  const token = (reviewToken += 1);
+  render();
+  renderReview();
+  const playedUci = `${move.from}${move.to}${move.promotion || ''}`;
+  api('/api/check-move', { fenBefore, move: { from, to, promotion: 'q' }, humanColor: mover })
+    .then((result) => {
+      if (token !== reviewToken || phase !== 'review') return;
+      noteVerdict(result, move.to);          // classification badge in this branch
+      setEval(humanToWhite(result.afterEval, mover));
+      reviewBest = bestArrow(result.bestmove, playedUci); // best for the resulting position
+      render();
+      renderReview();
+    })
+    .catch(() => {});
+}
+
+function renderReview() {
+  const panel = document.getElementById('review-panel');
+  if (!panel) return;
+  if (!reviewInfo) { panel.classList.add('hidden'); panel.innerHTML = ''; return; }
+  panel.classList.remove('hidden');
+  const { counts, opening, moves } = reviewInfo;
+  const o = opening || { name: 'Unknown opening', eco: null };
+  const rows = VERDICTS.map((verdict) => `
+    <tr><td>${SYMBOLS[verdict] ? `<span class="sym">${SYMBOLS[verdict]}</span>` : ''}</td>
+    <td>${LABELS[verdict]}</td><td class="num">${counts.white[verdict]}</td><td class="num">${counts.black[verdict]}</td></tr>`).join('');
+  const total = moves.length;
+  let list = '';
+  for (let i = 0; i < moves.length; i += 2) {
+    const w = moves[i];
+    const b = moves[i + 1];
+    const cell = (m) => {
+      if (!m) return '';
+      const sym = SYMBOLS[m.verdict] ? ` <span class="sym">${SYMBOLS[m.verdict]}</span>` : '';
+      const cur = (m.ply === reviewIndex && !whatIf) ? ' cur' : '';
+      return `<button class="ply${cur}" data-ply="${m.ply}">${esc(m.san)}${sym}</button>`;
+    };
+    list += `<div class="moverow"><span class="movenum">${w.moveNumber}.</span>${cell(w)}${cell(b)}</div>`;
+  }
+  panel.innerHTML = `
+    <div class="review-panel">
+      <p class="opening"><strong>${esc(o.name)}</strong>${o.eco ? ` <span class="muted">${esc(o.eco)}</span>` : ''}</p>
+      <p class="muted players">${esc(reviewNames.white)} vs ${esc(reviewNames.black)} · move ${reviewIndex === 0 ? 'start' : `${Math.ceil(reviewIndex / 2)}`}${whatIf ? ' · what-if' : ''}</p>
+      <div class="replay-nav">
+        <button data-nav="start" title="Back to start" aria-label="Back to start" ${reviewIndex === 0 && !whatIf ? 'disabled' : ''}>${ICONS.backToStart}</button>
+        <button data-nav="prev" title="Back one move" aria-label="Back one move" ${reviewIndex === 0 && !whatIf ? 'disabled' : ''}>${ICONS.backOne}</button>
+        <button data-nav="next" title="Forward one move" aria-label="Forward one move" ${reviewIndex >= total && !whatIf ? 'disabled' : ''}>${ICONS.forwardOne}</button>
+        <button data-nav="end" title="To end" aria-label="To end" ${reviewIndex >= total && !whatIf ? 'disabled' : ''}>${ICONS.toEnd}</button>
+      </div>
+      <div class="movelist">${list}</div>
+      <table class="counts"><thead><tr><th></th><th></th><th>${esc(reviewNames.white)}</th><th>${esc(reviewNames.black)}</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    </div>`;
+}
+
+// event delegation (panel re-rendered each time)
+document.addEventListener('click', (event) => {
+  const panel = document.getElementById('review-panel');
+  if (!panel || !panel.contains(event.target)) return;
+  const nav = event.target.closest('[data-nav]');
+  if (nav && !nav.disabled) {
+    const total = recorded.length;
+    const to = { start: 0, prev: reviewIndex - 1, next: reviewIndex + 1, end: total }[nav.dataset.nav];
+    setReviewIndex(to);
+    return;
+  }
+  const ply = event.target.closest('[data-ply]');
+  if (ply) setReviewIndex(Number(ply.dataset.ply));
+});
+
+// ---------------- saved-game history ----------------
+let savedByName = new Map();
+async function renderSaved() {
+  const list = document.getElementById('saved-games');
+  if (!list) return;
+  let games = [];
+  try { games = await fetch('/api/games').then((r) => r.json()); } catch { games = []; }
+  savedByName = new Map(games.map((g) => [g.name, g]));
+  list.innerHTML = games.length
+    ? games.map((g) => `<button data-load="${esc(g.name)}">${esc(g.name)}${g.white || g.black ? ` · ${esc(g.white || '?')} vs ${esc(g.black || '?')}` : ''}</button>`).join('')
+    : '<span class="muted">No saved games yet.</span>';
+}
+
+document.addEventListener('click', async (event) => {
+  const btn = event.target.closest('[data-load]');
+  if (!btn) return;
+  const saved = savedByName.get(btn.dataset.load);
+  if (!saved || !saved.pgn) return;
+  try {
+    const analysis = await api('/api/analyze', { pgn: saved.pgn, color: colorSelect.value });
+    startReview({ pgn: saved.pgn, analysis, names: { white: saved.white, black: saved.black } });
+  } catch (error) { setStatus(`Could not load game: ${error.message}`); }
+});
+
+function stockfishName(color) {
+  return `Stockfish level ${levelValue}`;
+}
+function appNames() {
+  return humanColor === 'white'
+    ? { white: 'You', black: stockfishName('black') }
+    : { white: stockfishName('white'), black: 'You' };
+}
+
 async function init() {
   try {
     const response = await fetch('/api/profile');
@@ -606,6 +819,7 @@ async function init() {
   renderProfile();
   setLevelBounds();
   newGame();
+  renderSaved();
 }
 
 init();

@@ -208,3 +208,22 @@ textarea { width: 100%; min-height: 90px; resize: vertical; }
   main { grid-template-columns: 1fr; }
   .board { width: 100%; }
 }
+
+/* review panel: replay + counters + move list */
+.review-panel { margin-top: 12px; font-size: 13px; }
+.replay-nav { display: flex; gap: 6px; margin: 8px 0; }
+.replay-nav button { width: 34px; height: 30px; padding: 0; display: grid; place-items: center; }
+.replay-nav button svg { width: 16px; height: 16px; }
+.movelist { max-height: 260px; overflow-y: auto; border: 1px solid #2a3342; border-radius: 8px; padding: 4px; margin: 8px 0; }
+.moverow { display: grid; grid-template-columns: 2.2em 1fr 1fr; gap: 4px; align-items: center; }
+.movenum { color: #8b98ab; text-align: right; padding-right: 4px; }
+.ply { text-align: left; border: 0; background: none; padding: 2px 4px; border-radius: 4px; }
+.ply:hover { background: #2a3342; }
+.ply.cur { background: #3a4a63; }
+.sym { font-weight: 800; }
+.counts { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.counts th, .counts td { padding: 2px 6px; border-bottom: 1px solid #2a3342; text-align: left; }
+.counts .num { text-align: right; }
+.opening { margin: 4px 0; }
+.saved-games { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; }
+.saved-games button { text-align: left; font-size: 12px; }
