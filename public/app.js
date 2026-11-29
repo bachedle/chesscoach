@@ -160,7 +160,7 @@ function squareCenter(square, flipped) {
   return [(flipped ? 7 - file : file) + 0.5, (flipped ? rank : 7 - rank) + 0.5];
 }
 
-// chess.com-style L arrow: elbow on the longer axis, head pulled back onto the square
+// L-shaped arrow only for knight-shaped (2x1) moves; everything else is straight.
 function syncArrows() {
   planningEl.querySelectorAll('polyline').forEach((el) => el.remove());
   const arrows = hintMove ? [{ ...hintMove, brush: 'primary' }] : [];
@@ -169,18 +169,19 @@ function syncArrows() {
   for (const { from, to, brush } of arrows) {
     const [x1, y1] = squareCenter(from, flipped);
     const [x2, y2] = squareCenter(to, flipped);
-    const elbow = Math.abs(x2 - x1) > Math.abs(y2 - y1) ? [x2, y1] : [x1, y2];
-    // straight arrows put the elbow on the destination; a zero-length last
-    // segment leaves the marker with no direction and it points sideways
-    const straight = elbow[0] === x2 && elbow[1] === y2;
-    const dx = x2 - (straight ? x1 : elbow[0]);
-    const dy = y2 - (straight ? y1 : elbow[1]);
-    const length = Math.hypot(dx, dy);
-    const tip = length > 0 ? [x2 - (dx / length) * 0.38, y2 - (dy / length) * 0.38] : [x2, y2];
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const knight = (Math.abs(dx) === 1 && Math.abs(dy) === 2) || (Math.abs(dx) === 2 && Math.abs(dy) === 1);
+    // knight: elbow on the longer axis; otherwise a straight line to the target
+    const elbow = knight ? (Math.abs(dx) > Math.abs(dy) ? [x2, y1] : [x1, y2]) : null;
+    const fromX = elbow ? elbow[0] : x1;
+    const fromY = elbow ? elbow[1] : y1;
+    const segX = x2 - fromX;
+    const segY = y2 - fromY;
+    const length = Math.hypot(segX, segY); // always > 0; head pulled back onto the square
+    const tip = [x2 - (segX / length) * 0.38, y2 - (segY / length) * 0.38];
     const line = document.createElementNS(SVG_NS, 'polyline');
-    line.setAttribute('points', straight
-      ? `${x1},${y1} ${tip[0]},${tip[1]}`
-      : `${x1},${y1} ${elbow[0]},${elbow[1]} ${tip[0]},${tip[1]}`);
+    line.setAttribute('points', `${x1},${y1} ${elbow ? `${elbow[0]},${elbow[1]} ` : ''}${tip[0]},${tip[1]}`);
     line.setAttribute('class', brush);
     line.setAttribute('marker-end', `url(#arrow-head-${brush})`);
     planningEl.append(line);
