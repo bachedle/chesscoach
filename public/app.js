@@ -170,12 +170,17 @@ function syncArrows() {
     const [x1, y1] = squareCenter(from, flipped);
     const [x2, y2] = squareCenter(to, flipped);
     const elbow = Math.abs(x2 - x1) > Math.abs(y2 - y1) ? [x2, y1] : [x1, y2];
-    const dx = x2 - elbow[0];
-    const dy = y2 - elbow[1];
+    // straight arrows put the elbow on the destination; a zero-length last
+    // segment leaves the marker with no direction and it points sideways
+    const straight = elbow[0] === x2 && elbow[1] === y2;
+    const dx = x2 - (straight ? x1 : elbow[0]);
+    const dy = y2 - (straight ? y1 : elbow[1]);
     const length = Math.hypot(dx, dy);
     const tip = length > 0 ? [x2 - (dx / length) * 0.38, y2 - (dy / length) * 0.38] : [x2, y2];
     const line = document.createElementNS(SVG_NS, 'polyline');
-    line.setAttribute('points', `${x1},${y1} ${elbow[0]},${elbow[1]} ${tip[0]},${tip[1]}`);
+    line.setAttribute('points', straight
+      ? `${x1},${y1} ${tip[0]},${tip[1]}`
+      : `${x1},${y1} ${elbow[0]},${elbow[1]} ${tip[0]},${tip[1]}`);
     line.setAttribute('class', brush);
     line.setAttribute('marker-end', `url(#arrow-head-${brush})`);
     planningEl.append(line);
