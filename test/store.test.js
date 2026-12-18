@@ -78,3 +78,10 @@ test('listSavedGames returns saved notes with PGN and player names, newest first
   assert.ok(games[0].pgn.includes('1. e4 e5'));
   assert.equal(games[0].result, 'win');
 });
+
+test('listSavedGames ignores a directory named like a markdown file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chesscoach-'));
+  fs.mkdirSync(path.join(dir, 'fake.md'));
+  assert.deepEqual(listSavedGames(dir), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

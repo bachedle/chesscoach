@@ -7,29 +7,59 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
+    <svg class="icon-sprite" aria-hidden="true" focusable="false">
+      <symbol id="coach-avatar" viewBox="0 0 16 16">
+        <g fill="var(--dark)">
+          <rect x="2" y="0" width="3" height="2"/>
+          <rect x="11" y="0" width="3" height="2"/>
+          <rect x="2" y="1" width="12" height="12"/>
+          <rect x="1" y="3" width="14" height="7"/>
+          <rect x="4" y="13" width="3" height="2"/>
+          <rect x="9" y="13" width="3" height="2"/>
+        </g>
+        <g fill="var(--accent)">
+          <rect x="3" y="1" width="2" height="1"/>
+          <rect x="11" y="1" width="2" height="1"/>
+          <rect x="3" y="2" width="10" height="9"/>
+          <rect x="2" y="4" width="12" height="5"/>
+          <rect x="4" y="13" width="2" height="1"/>
+          <rect x="10" y="13" width="2" height="1"/>
+        </g>
+        <g fill="var(--text)">
+          <rect x="4" y="5" width="3" height="3"/>
+          <rect x="9" y="5" width="3" height="3"/>
+        </g>
+        <g fill="var(--bg)">
+          <rect x="5" y="6" width="1" height="2"/>
+          <rect x="10" y="6" width="1" height="2"/>
+        </g>
+        <g fill="var(--focus)">
+          <rect x="7" y="8" width="2" height="2"/>
+          <rect x="7" y="10" width="2" height="1"/>
+        </g>
+      </symbol>
+    </svg>
+
     <header>
       <h1>Chess Coach</h1>
       <div id="rating" class="rating">Rating 500</div>
     </header>
 
     <main>
-      <section class="board-panel">
+      <section class="board-panel" aria-label="Board">
         <div class="board-row">
-          <div id="eval-bar" class="eval-bar" aria-label="Evaluation bar">
+          <div id="eval-bar" class="eval-bar live-hidden" aria-label="Evaluation bar">
             <div id="eval-fill" class="fill"></div>
             <span id="eval-label" class="eval-label"></span>
           </div>
           <div class="board-wrap">
             <g-chess-board id="board" class="board" coordinates="inside"></g-chess-board>
-            <!-- own arrow layer: gchessboard only draws straight lines -->
             <svg id="planning" class="planning" viewBox="0 0 8 8" aria-hidden="true">
               <defs>
-                <marker id="arrow-head-primary" markerWidth="2.4" markerHeight="2" refX="0" refY="1"
-                  orient="auto" markerUnits="strokeWidth">
+                <marker id="arrow-head-primary" markerWidth="2.4" markerHeight="2" refX="0" refY="1" orient="auto" markerUnits="strokeWidth">
                   <polygon points="0,0 2.4,1 0,2" class="head-primary"></polygon>
                 </marker>
-                <marker id="arrow-head-secondary" markerWidth="2.4" markerHeight="2" refX="0" refY="1"
-                  orient="auto" markerUnits="strokeWidth">
+                <marker id="arrow-head-secondary" markerWidth="2.4" markerHeight="2" refX="0" refY="1" orient="auto" markerUnits="strokeWidth">
                   <polygon points="0,0 2.4,1 0,2" class="head-secondary"></polygon>
                 </marker>
               </defs>
@@ -37,7 +67,7 @@
           </div>
         </div>
 
-        <div class="controls">
+        <div class="controls" aria-label="Game controls">
           <label>Play as
             <select id="color">
               <option value="white">White</option>
@@ -48,52 +78,61 @@
             <input id="level" type="range" min="0" max="20" step="1" value="0" />
             <span id="level-label"></span>
           </label>
-          <button id="new-game">New game</button>
-          <button id="hint" disabled>Hint</button>
-          <button id="resign" disabled>Resign</button>
+          <button id="new-game" type="button">New game</button>
+          <button id="undo" type="button" aria-label="Go back" disabled>Go back</button>
+          <button id="hint" type="button" aria-pressed="false" disabled>Hint</button>
+          <button id="resign" type="button" disabled>Resign</button>
         </div>
 
         <p id="status" class="status" aria-live="polite">Loading…</p>
-        <p id="coach-line" class="coach-line"></p>
+        <p id="coach-line" class="coach-line" aria-live="polite"></p>
       </section>
 
       <aside>
-        <section class="card">
-          <h2>Coach</h2>
-          <div id="nudge" class="nudge hidden"></div>
-          <div id="hint-text" class="hint hidden"></div>
-          <div id="review" class="review" aria-live="polite">Play or import a game to get a review.</div>
+        <section class="card" aria-label="Coach">
+          <div class="coach-head">
+            <svg class="coach-avatar" aria-hidden="true" focusable="false"><use href="#coach-avatar"></use></svg>
+            <h2>Coach</h2>
+          </div>
+          <div id="nudge" class="nudge hidden" aria-live="polite"></div>
+          <div id="review" class="review" aria-live="polite">No review yet.</div>
+        </section>
+
+        <section id="analysis-card" class="card analysis-card hidden" aria-label="Game analysis">
+          <h2>Game analysis</h2>
           <div id="review-panel" class="hidden"></div>
         </section>
 
-        <section class="card">
-          <h2>Review history</h2>
+        <section class="card" aria-label="Saved games">
+          <h2>Saved</h2>
           <div id="saved-games" class="saved-games"></div>
         </section>
-        <section class="card">
+
+        <section class="card" aria-label="Import PGN">
           <h2>Import PGN</h2>
+          <label for="pgn">PGN</label>
           <textarea id="pgn" placeholder="Paste a PGN here…"></textarea>
           <div class="row">
-            <input id="pgn-file" type="file" accept=".pgn,.txt" />
-            <select id="import-result">
+            <input id="pgn-file" type="file" accept=".pgn,.txt" aria-label="PGN file" />
+            <select id="import-result" aria-label="Result">
               <option value="">Result from PGN</option>
               <option value="win">I won</option>
               <option value="draw">Draw</option>
               <option value="loss">I lost</option>
             </select>
-            <button id="import">Review PGN</button>
+            <button id="import" type="button">Review PGN</button>
           </div>
-          <p id="import-status" class="muted"></p>
+          <p id="import-status" class="muted" aria-live="polite"></p>
         </section>
 
-        <section class="card">
+        <section class="card" aria-label="Profile">
           <h2>Profile</h2>
           <div id="profile"></div>
           <div class="row">
-            <label>Set rating
+            <label for="manual-rating">Set rating
               <input id="manual-rating" type="number" min="100" max="3000" />
             </label>
-            <button id="save-rating">Save</button>
+            <button id="save-rating" type="button">Save</button>
           </div>
         </section>
       </aside>
